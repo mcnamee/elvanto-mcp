@@ -1,0 +1,103 @@
+AWSTemplateFormatVersion: '2010-09-09'
+Transform: AWS::Serverless-2016-10-31
+Description: >
+  elvanto-mcp: personal MCP server for Elvanto, exposed via a Lambda Function URL
+  with a built-in OAuth 2.1 layer for Claude custom connectors.
+
+Parameters:
+  ChurchTimezone:
+    Type: String
+    Default: Australia/Sydney
+    Description: IANA timezone used to resolve "today" and "upcoming Sunday".
+  AllowedRedirectHosts:
+    Type: String
+    Default: ''
+    Description: >
+      Optional comma-separated extra hostnames allowed as OAuth redirect targets,
+      in addition to claude.ai / claude.com / anthropic.com.
+  ConfigPrefix:
+    Type: String
+    Default: /elvanto-mcp
+    Description: SSM parameter prefix holding the API key, OAuth password and person email.
+
+Globals:
+  Function:
+    Timeout: 29
+    MemorySize: 512
+    Architectures: [arm64]
+
+Resources:
+  McpFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      FunctionName: elvanto-mcp
+      Runtime: nodejs22.x
+      Handler: handler.handler
+      CodeUri: ./
+      FunctionUrlConfig:
+        AuthType: NONE  # OAuth bearer tokens are enforced inside the function
+      Environment:
+        Variables:
+          TABLE_NAME: !Ref OAuthTable
+          CHURCH_TIMEZONE: !Ref ChurchTimezone
+          ALLOWED_REDIRECT_HOSTS: !Ref AllowedRedirectHosts
+          CONFIG_PREFIX: !Ref ConfigPrefix
+      Policies:
+        - DynamoDBCrudPolicy:
+            TableName: !Ref OAuthTable
+        - Statement:
+            - Effect: Allow
+              Action:
+                - ssm:GetParameter
+                - ssm:GetParameters
+                - ssm:GetParametersByPath
+              Resource:
+                - !Sub
+                  - arn:aws:ssm:${AWS::Region}:${AWS::AccountId}:parameter${Prefix}
+                  - Prefix: !Ref ConfigPrefix
+                - !Sub
+                  - arn:aws:ssm:${AWS::Region}:${AWS::AccountId}:parameter${Prefix}/*
+                  - Prefix: !Ref ConfigPrefix
+    Metadata:
+      BuildMethod: esbuild
+      BuildProperties:
+        Minify: true
+        Target: node22
+        EntryPoints:
+          - src/handler.ts
+        External:
+          - '@aws-sdk/*'
+
+  OAuthTable:
+    Type: AWS::DynamoDB::Table
+    Properties:
+      TableName: elvanto-mcp-oauth
+      BillingMode: PAY_PER_REQUEST
+      SSESpecification:
+        # AWS-managed KMS key (no monthly key cost): the Elvanto session tokens
+        # in this table are recoverable credentials, unlike the hashed inbound
+        # tokens, so use KMS rather than the default AWS-owned key.
+        SSEEnabled: true
+      AttributeDefinitions:
+        - AttributeName: pk
+          AttributeType: S
+      KeySchema:
+        - AttributeName: pk
+          KeyType: HASH
+      TimeToLiveSpecification:
+        AttributeName: ttl
+        Enabled: true
+
+  McpFunctionLogGroup:
+    Type: AWS::Logs::LogGroup
+    Properties:
+      LogGroupName: !Sub /aws/lambda/${McpFunction}
+      RetentionInDays: 30
+
+Outputs:
+  McpEndpoint:
+    Description: Add this URL (including /mcp) as a Claude custom connector.
+    Value: !Sub '${McpFunctionUrl.FunctionUrl}mcp'
+  FunctionUrl:
+    Description: Base Function URL.
+    Value: !GetAtt McpFunctionUrl.FunctionUrl

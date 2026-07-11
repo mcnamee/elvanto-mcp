@@ -216,3 +216,8 @@ __marimo__/
 
 # Streamlit
 .streamlit/secrets.toml
+
+# Node / SAM (elvanto-mcp)
+node_modules/
+.aws-sam/
+*.tsbuildinfo

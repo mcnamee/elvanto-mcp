@@ -1,0 +1,28 @@
+{
+  "name": "elvanto-mcp",
+  "version": "1.0.0",
+  "description": "Self-hosted MCP server for your Elvanto account, running on AWS Lambda",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run",
+    "build": "esbuild src/handler.ts --bundle --platform=node --target=node22 --format=esm --outfile=dist/handler.mjs --external:@aws-sdk/* --banner:js=\"import { createRequire } from 'module'; const require = createRequire(import.meta.url);\"",
+    "check": "npm run typecheck && npm run test"
+  },
+  "dependencies": {
+    "@aws-sdk/client-dynamodb": "^3.632.0",
+    "@aws-sdk/client-ssm": "^3.632.0",
+    "@aws-sdk/lib-dynamodb": "^3.632.0",
+    "@modelcontextprotocol/sdk": "^1.15.0",
+    "hono": "^4.6.0",
+    "zod": "^3.24.0"
+  },
+  "devDependencies": {
+    "@types/aws-lambda": "^8.10.145",
+    "@types/node": "^22.10.0",
+    "esbuild": "^0.25.0",
+    "typescript": "^5.7.0",
+    "vitest": "^3.0.0"
+  }
+}
